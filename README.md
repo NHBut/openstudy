@@ -3,11 +3,11 @@
 Nền tảng chia sẻ tài liệu học tập, đề thi và khóa học miễn phí cho học sinh, sinh viên — xây dựng bằng **Python + FastAPI + SQLAlchemy 2.0**.
 
 ## Tính năng chính
-- **Tìm kiếm & Lọc thông minh:** Tìm theo từ khóa, môn học, cấp học, loại tài liệu, sắp xếp theo mới nhất hoặc hữu ích nhất, phân trang đầy đủ.
-- **Xác thực & Phân quyền (JWT):** Đăng ký/đăng nhập bảo mật (`bcrypt` + `PyJWT`) với 2 vai trò `learner` và `moderator`.
-- **Đóng góp & Quản lý tài liệu:** Tạo, chỉnh sửa, xóa tài liệu của chính mình; lọc nhanh "Tài liệu tôi đã chia sẻ".
-- **Cộng đồng kiểm chứng chất lượng:** Bình chọn (`▲` upvote toggle), thảo luận/nhận xét dưới từng tài liệu, báo cáo link hỏng để kiểm duyệt viên xử lý.
-- **Thống kê minh bạch:** Theo dõi tổng số tài liệu mở, lượt bình chọn, thảo luận và thành viên.
+- **Tìm kiếm & Lọc thông minh:** Tìm theo từ khóa (hỗ trợ cả tiếng Việt không dấu), môn học, cấp học, loại tài liệu, sắp xếp theo mới nhất hoặc hữu ích nhất, phân trang đầy đủ.
+- **Xác thực, Đổi mật khẩu & Phân quyền (JWT):** Đăng ký/đăng nhập bảo mật (`bcrypt` + `PyJWT`) với 2 vai trò `learner` và `moderator`, chặn chạy production với `SECRET_KEY` mặc định.
+- **Đóng góp & Chống trùng / Chống spam:** Tạo, sửa, xóa tài liệu của chính mình, chặn trùng URL (`409 Conflict`), giới hạn tần suất thao tác (rate limiting).
+- **Cộng đồng kiểm chứng chất lượng:** Bình chọn (`▲` upvote toggle), thảo luận/nhận xét, kiểm tra link sống (`POST /api/resources/{id}/check-link`), báo cáo link hỏng cho kiểm duyệt viên.
+- **Database Migration & Sẵn sàng Deploy:** Hỗ trợ `Alembic` migration, driver PostgreSQL `psycopg[binary]`, `Dockerfile` và `render.yaml`.
 
 ## Chạy ở máy local (Windows PowerShell)
 ```powershell

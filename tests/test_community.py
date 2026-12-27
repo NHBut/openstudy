@@ -149,3 +149,26 @@ def test_comments_and_stats(client: TestClient) -> None:
         ).status_code
         == 204
     )
+
+
+def test_register_rate_limit(client: TestClient) -> None:
+    for idx in range(5):
+        res = client.post(
+            "/api/auth/register",
+            json={
+                "email": f"spam{idx}@example.com",
+                "full_name": f"User {idx}",
+                "password": "password123",
+            },
+        )
+        assert res.status_code == 201
+
+    blocked = client.post(
+        "/api/auth/register",
+        json={
+            "email": "spam5@example.com",
+            "full_name": "User 5",
+            "password": "password123",
+        },
+    )
+    assert blocked.status_code == 429

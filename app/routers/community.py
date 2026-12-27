@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.auth import get_current_user, require_moderator
 from app.database import get_db
 from app.models import Comment, Report, Resource, User, Vote
+from app.rate_limit import rate_limit
 from app.schemas import (
     CommentCreate,
     CommentOut,
@@ -44,7 +45,12 @@ def toggle_vote(
     return VoteToggleOut(resource_id=resource_id, voted=voted, vote_count=vote_count)
 
 
-@router.post("/resources/{resource_id}/report", response_model=ReportOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/resources/{resource_id}/report",
+    response_model=ReportOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("report", max_requests=5, window_seconds=60))],
+)
 def report_resource(
     resource_id: int,
     payload: ReportCreate,
@@ -168,7 +174,12 @@ def list_comments(resource_id: int, db: Session = Depends(get_db)) -> list[Comme
     ]
 
 
-@router.post("/resources/{resource_id}/comments", response_model=CommentOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/resources/{resource_id}/comments",
+    response_model=CommentOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("comment", max_requests=15, window_seconds=60))],
+)
 def create_comment(
     resource_id: int,
     payload: CommentCreate,

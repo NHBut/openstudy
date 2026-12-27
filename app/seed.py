@@ -5,6 +5,7 @@ from sqlalchemy import select
 from app.auth import hash_password
 from app.database import Base, SessionLocal, engine
 from app.models import Comment, Resource, User, Vote
+from app.utils import normalize_vi
 
 REAL_RESOURCES = [
     {
@@ -147,6 +148,7 @@ def seed() -> None:
                 grade_level=item["grade_level"],
                 resource_type=item["resource_type"],
                 url=item["url"],
+                search_text=normalize_vi(f"{item['title']} {item['description']} {item['subject']}"),
                 status="approved",
                 author_id=author.id,
             )

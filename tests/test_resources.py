@@ -43,11 +43,30 @@ def test_create_list_search_and_permissions(client: TestClient) -> None:
         },
     )
 
-    # Search by keyword
+    # Search by keyword (including accent-insensitive Vietnamese search)
     search_res = client.get("/api/resources", params={"q": "Giải tích"})
     assert search_res.status_code == 200
     assert search_res.json()["total"] == 1
     assert search_res.json()["items"][0]["id"] == resource_id
+
+    no_accent_res = client.get("/api/resources", params={"q": "giai tich"})
+    assert no_accent_res.status_code == 200
+    assert no_accent_res.json()["total"] == 1
+
+    # Duplicate URL should return 409 Conflict
+    dup_res = client.post(
+        "/api/resources",
+        headers={"Authorization": f"Bearer {token_b}"},
+        json={
+            "title": "Link trùng lặp",
+            "description": "Thử gửi lại một đường dẫn đã tồn tại trên hệ thống.",
+            "subject": "Toán học",
+            "grade_level": "THPT",
+            "resource_type": "Tài liệu",
+            "url": "https://vi.khanacademy.org/math",
+        },
+    )
+    assert dup_res.status_code == 409
 
     # Filter by subject
     filter_res = client.get("/api/resources", params={"subject": "Tin học & Lập trình"})

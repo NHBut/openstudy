@@ -5,12 +5,18 @@ from sqlalchemy.orm import Session
 from app.auth import create_access_token, get_current_user, hash_password, verify_password
 from app.database import get_db
 from app.models import User
-from app.schemas import TokenOut, UserCreate, UserLogin, UserOut
+from app.rate_limit import rate_limit
+from app.schemas import PasswordChange, TokenOut, UserCreate, UserLogin, UserOut
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-@router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=TokenOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("register", max_requests=5, window_seconds=60))],
+)
 def register(payload: UserCreate, db: Session = Depends(get_db)) -> TokenOut:
     """Register a new learner account and return an access token."""
     normalized_email = payload.email.strip().lower()
@@ -54,3 +60,17 @@ def login(payload: UserLogin, db: Session = Depends(get_db)) -> TokenOut:
 def read_me(current_user: User = Depends(get_current_user)) -> UserOut:
     """Return the currently authenticated user's profile."""
     return UserOut.model_validate(current_user)
+
+
+@router.post("/change-password")
+def change_password(
+    payload: PasswordChange,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    """Change the current user's password after verifying the existing one."""
+    if not verify_password(payload.old_password, current_user.hashed_password):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mật khẩu hiện tại không đúng")
+    current_user.hashed_password = hash_password(payload.new_password)
+    db.commit()
+    return {"status": "ok", "message": "Đổi mật khẩu thành công"}

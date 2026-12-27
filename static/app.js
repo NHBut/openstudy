@@ -21,6 +21,8 @@ function updateAuthUI() {
   el("user-pill").classList.toggle("hidden", !loggedIn);
   el("mine-toggle-wrap").classList.toggle("hidden", !loggedIn);
   el("btn-open-mod").classList.toggle("hidden", !(loggedIn && state.user.role === "moderator"));
+  el("comment-form").classList.toggle("hidden", !loggedIn);
+  el("btn-login-to-comment").classList.toggle("hidden", loggedIn);
   if (!loggedIn) {
     el("filter-mine").checked = false;
   }
@@ -306,6 +308,36 @@ function setupEvents() {
   el("btn-open-mod").addEventListener("click", async () => {
     await loadModQueue();
     el("mod-dialog").showModal();
+  });
+  el("btn-open-password").addEventListener("click", () => {
+    el("password-form").reset();
+    el("password-error").classList.add("hidden");
+    el("password-dialog").showModal();
+  });
+  el("btn-login-to-comment").addEventListener("click", () => {
+    el("detail-dialog").close();
+    el("auth-dialog").showModal();
+  });
+
+  el("password-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    el("password-error").classList.add("hidden");
+    const res = await fetch("/api/auth/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify({
+        old_password: el("old-password").value,
+        new_password: el("new-password").value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      el("password-error").textContent = data.detail || "Không thể đổi mật khẩu";
+      el("password-error").classList.remove("hidden");
+      return;
+    }
+    el("password-dialog").close();
+    alert("Đổi mật khẩu thành công!");
   });
 
   el("btn-logout").addEventListener("click", () => {

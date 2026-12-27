@@ -42,3 +42,39 @@ def test_duplicate_email_and_bad_login(client: TestClient) -> None:
 
     no_auth = client.get("/api/auth/me")
     assert no_auth.status_code == 401
+
+
+def test_change_password_and_production_secret_guard(client: TestClient) -> None:
+    import pytest
+    from app.config import DEFAULT_DEV_SECRET, Settings
+
+    with pytest.raises(ValueError):
+        Settings(environment="production", secret_key=DEFAULT_DEV_SECRET)
+
+    reg = client.post(
+        "/api/auth/register",
+        json={"email": "pw@example.com", "full_name": "Đổi MK", "password": "oldpass123"},
+    )
+    token = reg.json()["access_token"]
+
+    bad_change = client.post(
+        "/api/auth/change-password",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"old_password": "wrong", "new_password": "newpass123"},
+    )
+    assert bad_change.status_code == 400
+
+    ok_change = client.post(
+        "/api/auth/change-password",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"old_password": "oldpass123", "new_password": "newpass123"},
+    )
+    assert ok_change.status_code == 200
+
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "pw@example.com", "password": "newpass123"},
+        ).status_code
+        == 200
+    )

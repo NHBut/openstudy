@@ -1,3 +1,4 @@
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
@@ -5,7 +6,9 @@ from sqlalchemy.orm import Session, joinedload
 from app.auth import get_current_user, get_current_user_optional
 from app.database import get_db
 from app.models import Resource, User, Vote
-from app.schemas import ResourceCreate, ResourceListOut, ResourceOut, ResourceUpdate
+from app.rate_limit import rate_limit
+from app.schemas import LinkCheckOut, ResourceCreate, ResourceListOut, ResourceOut, ResourceUpdate
+from app.utils import normalize_vi
 
 router = APIRouter(prefix="/api/resources", tags=["resources"])
 
@@ -69,8 +72,15 @@ def list_resources(
     """List approved study resources with keyword search, filters, sorting, and pagination."""
     filters = [Resource.status == "approved"]
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
-        filters.append(or_(Resource.title.ilike(pattern), Resource.description.ilike(pattern)))
+        raw_pattern = f"%{q.strip()}%"
+        norm_pattern = f"%{normalize_vi(q.strip())}%"
+        filters.append(
+            or_(
+                Resource.title.ilike(raw_pattern),
+                Resource.description.ilike(raw_pattern),
+                Resource.search_text.ilike(norm_pattern),
+            )
+        )
     if subject and subject.strip():
         filters.append(Resource.subject == subject.strip())
     if grade_level and grade_level.strip():
@@ -165,20 +175,46 @@ def get_resource(
     return serialize_resource(resource, vote_count, user_voted)
 
 
-@router.post("", response_model=ResourceOut, status_code=status.HTTP_201_CREATED)
+def _build_search_text(title: str, description: str, subject: str) -> str:
+    return normalize_vi(f"{title} {description} {subject}")
+
+
+def _ensure_unique_url(db: Session, url: str, exclude_id: int | None = None) -> None:
+    stmt = select(Resource.id).where(Resource.url == url)
+    if exclude_id is not None:
+        stmt = stmt.where(Resource.id != exclude_id)
+    if db.scalar(stmt) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Đường dẫn tài liệu này đã tồn tại trên hệ thống",
+        )
+
+
+@router.post(
+    "",
+    response_model=ResourceOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("create_resource", max_requests=10, window_seconds=60))],
+)
 def create_resource(
     payload: ResourceCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ResourceOut:
     """Publish a new study resource."""
+    cleaned_url = payload.url.strip()
+    _ensure_unique_url(db, cleaned_url)
+    title = payload.title.strip()
+    description = payload.description.strip()
+    subject = payload.subject.strip()
     resource = Resource(
-        title=payload.title.strip(),
-        description=payload.description.strip(),
-        subject=payload.subject.strip(),
+        title=title,
+        description=description,
+        subject=subject,
         grade_level=payload.grade_level.strip(),
         resource_type=payload.resource_type.strip(),
-        url=payload.url.strip(),
+        url=cleaned_url,
+        search_text=_build_search_text(title, description, subject),
         author_id=current_user.id,
         status="approved",
     )
@@ -212,10 +248,13 @@ def update_resource(
     _ensure_owner_or_moderator(resource, current_user)
 
     updates = payload.model_dump(exclude_unset=True)
+    if "url" in updates and updates["url"] is not None:
+        _ensure_unique_url(db, updates["url"].strip(), exclude_id=resource_id)
     for field, value in updates.items():
         if isinstance(value, str):
             value = value.strip()
         setattr(resource, field, value)
+    resource.search_text = _build_search_text(resource.title, resource.description, resource.subject)
 
     db.commit()
     db.refresh(resource)
@@ -240,3 +279,27 @@ def delete_resource(
     _ensure_owner_or_moderator(resource, current_user)
     db.delete(resource)
     db.commit()
+
+
+@router.post("/{resource_id}/check-link", response_model=LinkCheckOut)
+def check_resource_link(
+    resource_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+) -> LinkCheckOut:
+    """Check whether a resource URL is currently reachable over HTTP."""
+    resource = db.get(Resource, resource_id)
+    if resource is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy tài liệu")
+    try:
+        resp = httpx.head(resource.url, follow_redirects=True, timeout=5.0)
+        if resp.status_code == 405:
+            resp = httpx.get(resource.url, follow_redirects=True, timeout=5.0)
+        return LinkCheckOut(
+            resource_id=resource.id,
+            url=resource.url,
+            reachable=resp.status_code < 400,
+            status_code=resp.status_code,
+        )
+    except httpx.HTTPError:
+        return LinkCheckOut(resource_id=resource.id, url=resource.url, reachable=False, status_code=None)

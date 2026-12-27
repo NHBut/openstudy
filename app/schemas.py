@@ -31,6 +31,18 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
+class PasswordChange(BaseModel):
+    old_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=6, max_length=128)
+
+
+class LinkCheckOut(BaseModel):
+    resource_id: int
+    url: str
+    reachable: bool
+    status_code: int | None = None
+
+
 def _validate_http_url(value: str) -> str:
     cleaned = value.strip()
     if not (cleaned.startswith("https://") or cleaned.startswith("http://")):
