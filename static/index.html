@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenStudy — Kho Tài Liệu & Đề Thi Mở</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">OS</span>
+        <div>
+          <h1>OpenStudy</h1>
+          <p class="subtitle">Kho tài liệu &amp; đề thi mở miễn phí cho cộng đồng</p>
+        </div>
+      </div>
+      <div class="nav-actions" id="nav-actions">
+        <button class="btn btn-primary" id="btn-open-share">+ Đóng góp tài liệu</button>
+        <button class="btn btn-outline hidden" id="btn-open-mod">Kiểm duyệt</button>
+        <button class="btn btn-outline" id="btn-open-auth">Đăng nhập</button>
+        <div class="user-pill hidden" id="user-pill">
+          <span id="user-name"></span>
+          <button class="btn-link" id="btn-logout">Đăng xuất</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="stats-strip" id="stats-strip">
+      <div class="stat-pill"><strong id="stat-resources">-</strong> tài liệu mở</div>
+      <div class="stat-pill"><strong id="stat-votes">-</strong> lượt bình chọn</div>
+      <div class="stat-pill"><strong id="stat-comments">-</strong> thảo luận</div>
+      <div class="stat-pill"><strong id="stat-users">-</strong> thành viên</div>
+    </section>
+
+    <section class="filters-card">
+      <div class="search-row">
+        <input type="search" id="search-input" placeholder="Tìm theo tên tài liệu, môn học, từ khóa..." />
+        <button class="btn btn-primary" id="btn-search">Tìm kiếm</button>
+      </div>
+      <div class="filter-row">
+        <select id="filter-subject">
+          <option value="">Tất cả môn học</option>
+        </select>
+        <select id="filter-grade">
+          <option value="">Tất cả cấp học</option>
+        </select>
+        <select id="filter-type">
+          <option value="">Tất cả loại</option>
+        </select>
+        <select id="filter-sort">
+          <option value="newest">Mới nhất</option>
+          <option value="top">Hữu ích nhất</option>
+        </select>
+      </div>
+      <label class="mine-toggle hidden" id="mine-toggle-wrap">
+        <input type="checkbox" id="filter-mine" />
+        <span>Chỉ hiện tài liệu tôi đã chia sẻ</span>
+      </label>
+    </section>
+
+    <div class="status-bar">
+      <span id="result-count">Đang tải tài liệu...</span>
+      <a href="/docs" target="_blank" rel="noopener" class="api-link">Swagger API Docs ↗</a>
+    </div>
+
+    <section class="resource-grid" id="resource-grid"></section>
+
+    <div class="pagination" id="pagination">
+      <button class="btn btn-outline" id="btn-prev" disabled>← Trước</button>
+      <span id="page-info">Trang 1</span>
+      <button class="btn btn-outline" id="btn-next" disabled>Sau →</button>
+    </div>
+  </main>
+
+  <!-- Modal Đăng nhập / Đăng ký -->
+  <dialog id="auth-dialog" class="modal">
+    <form method="dialog" class="modal-card" id="auth-form">
+      <div class="modal-header">
+        <h2 id="auth-title">Đăng nhập OpenStudy</h2>
+        <button type="button" class="close-btn" data-close="auth-dialog">&times;</button>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab active" id="tab-login">Đăng nhập</button>
+        <button type="button" class="tab" id="tab-register">Đăng ký</button>
+      </div>
+      <div class="field hidden" id="field-fullname">
+        <label for="auth-fullname">Họ và tên</label>
+        <input type="text" id="auth-fullname" placeholder="Nguyễn Văn An" />
+      </div>
+      <div class="field">
+        <label for="auth-email">Email</label>
+        <input type="email" id="auth-email" required placeholder="hocsinh@openstudy.vn" />
+      </div>
+      <div class="field">
+        <label for="auth-password">Mật khẩu</label>
+        <input type="password" id="auth-password" required minlength="6" placeholder="Ít nhất 6 ký tự" />
+      </div>
+      <p class="hint-box">
+        Tài khoản mẫu: <code>hocsinh@openstudy.vn</code> / <code>OpenStudy@2026</code><br />
+        Kiểm duyệt viên: <code>mod@openstudy.vn</code> / <code>ModOpenStudy@2026</code>
+      </p>
+      <p class="error-msg hidden" id="auth-error"></p>
+      <button type="submit" class="btn btn-primary full-width" id="auth-submit">Đăng nhập</button>
+    </form>
+  </dialog>
+
+  <!-- Modal Đóng góp / Chỉnh sửa tài liệu -->
+  <dialog id="share-dialog" class="modal">
+    <form class="modal-card" id="share-form">
+      <div class="modal-header">
+        <h2 id="share-title">Đóng góp tài liệu miễn phí</h2>
+        <button type="button" class="close-btn" data-close="share-dialog">&times;</button>
+      </div>
+      <input type="hidden" id="res-edit-id" value="" />
+      <div class="field">
+        <label for="res-title">Tiêu đề tài liệu</label>
+        <input type="text" id="res-title" required minlength="3" placeholder="VD: Tổng hợp công thức Vật lý 12" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="res-subject">Môn học</label>
+          <input type="text" id="res-subject" required placeholder="Toán học, Tin học & Lập trình..." />
+        </div>
+        <div class="field">
+          <label for="res-grade">Cấp học</label>
+          <select id="res-grade">
+            <option value="THCS">THCS</option>
+            <option value="THPT">THPT</option>
+            <option value="Đại học">Đại học</option>
+            <option value="Tự do">Tự do</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="res-type">Loại</label>
+          <select id="res-type">
+            <option value="Tài liệu">Tài liệu</option>
+            <option value="Đề thi">Đề thi</option>
+            <option value="Khóa học">Khóa học</option>
+            <option value="Ghi chú">Ghi chú</option>
+            <option value="Công cụ">Công cụ</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="res-url">Đường dẫn (URL)</label>
+        <input type="url" id="res-url" required placeholder="https://..." />
+      </div>
+      <div class="field">
+        <label for="res-desc">Mô tả ngắn (giúp người học biết nội dung)</label>
+        <textarea id="res-desc" rows="3" required minlength="10"></textarea>
+      </div>
+      <p class="error-msg hidden" id="share-error"></p>
+      <button type="submit" class="btn btn-primary full-width" id="share-submit">Đăng tài liệu</button>
+    </form>
+  </dialog>
+
+  <!-- Modal Chi tiết & Thảo luận tài liệu -->
+  <dialog id="detail-dialog" class="modal">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="detail-title">Chi tiết tài liệu</h2>
+        <button type="button" class="close-btn" data-close="detail-dialog">&times;</button>
+      </div>
+      <p id="detail-desc" class="card-desc"></p>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <a id="detail-url" href="#" target="_blank" rel="noopener" class="btn btn-primary">Mở tài liệu gốc ↗</a>
+        <span id="detail-meta" style="font-size:0.85rem; color:#475569;"></span>
+      </div>
+      <hr class="divider" />
+      <h3 style="margin:0; font-size:0.95rem;">Thảo luận &amp; nhận xét</h3>
+      <form id="comment-form" class="comment-form">
+        <input type="text" id="comment-input" placeholder="Chia sẻ nhận xét hoặc ghi chú hữu ích cho người học sau..." required minlength="2" />
+        <button type="submit" class="btn btn-outline">Gửi</button>
+      </form>
+      <div id="comment-list" class="mod-list"></div>
+    </div>
+  </dialog>
+
+  <!-- Modal Kiểm duyệt (Moderator) -->
+  <dialog id="mod-dialog" class="modal">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2>Hàng đợi kiểm duyệt báo cáo</h2>
+        <button type="button" class="close-btn" data-close="mod-dialog">&times;</button>
+      </div>
+      <div id="mod-list" class="mod-list"></div>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
